@@ -82,6 +82,76 @@ Seventh, let the AI use LLM-specific tools. The goal is to achieve: **Engineerin
 
 ## Setup Checklist
 
+```mermaid
+%%{init: {
+  "theme": "base",
+  "themeVariables": {
+    "fontFamily": "Arial, Helvetica, sans-serif",
+    "fontSize": "14px",
+    "primaryTextColor": "#142638",
+    "lineColor": "#607386",
+    "clusterBkg": "#F4F6F8",
+    "clusterBorder": "#9AA8B5"
+  },
+  "flowchart": {
+    "curve": "linear",
+    "nodeSpacing": 24,
+    "rankSpacing": 50,
+    "padding": 14
+  }
+}}%%
+flowchart LR
+    subgraph S1["1. DEFINE AI STANDARDS"]
+        direction TB
+        A1["AI Components"]
+        A2["Templates"]
+        A3["Prompt Standards"]
+        A1 --> A2 --> A3
+    end
+
+    subgraph S2["2. ORGANIZE KNOWLEDGE"]
+        direction TB
+        B1["Shared Tools"]
+        B2["Domain Documents"]
+        B3["Goal-Based Rules"]
+        B1 --> B2 --> B3
+    end
+
+    subgraph S3["3. INSTALL TOOLS"]
+        direction TB
+        C1["PHP Upgrade Tools"]
+        C2["AI Engineering Tools"]
+        C1 --> C2
+    end
+
+    subgraph S4["4. ADD COMMANDS"]
+        direction TB
+        D1["Compatibility"]
+        D2["Rector"]
+        D3["PHPStan"]
+        D4["CodeGraph"]
+        D1 --> D2 --> D3 --> D4
+    end
+
+    S1 ==> S2 ==> S3 ==> S4
+
+    classDef start fill:#163A5F,stroke:#163A5F,color:#FFFFFF,stroke-width:1.5px;
+    classDef task fill:#FFFFFF,stroke:#9AA8B5,color:#142638,stroke-width:1px;
+    classDef output fill:#E7F4EE,stroke:#28856B,color:#155946,stroke-width:1.5px;
+
+    class A1,B1,C1,D1 start;
+    class A2,B2,C2,D2,D3 task;
+    class A3,B3,D4 output;
+
+    style S1 fill:#F4F6F8,stroke:#163A5F,stroke-width:2px,color:#142638
+    style S2 fill:#F4F6F8,stroke:#163A5F,stroke-width:2px,color:#142638
+    style S3 fill:#F4F6F8,stroke:#163A5F,stroke-width:2px,color:#142638
+    style S4 fill:#F4F6F8,stroke:#163A5F,stroke-width:2px,color:#142638
+
+    linkStyle default stroke:#607386,stroke-width:1.5px
+    linkStyle 8,9,10 stroke:#28856B,stroke-width:3px
+```
+
 - [ ] **AI components:** Add `commands`, `skills`, `rules`, `workflows`, and `subagents`.
 
 - [ ] **Standard templates:** Each AI component must include a `role`, `goal`, `process`, `examples`, and `quality checks`.
