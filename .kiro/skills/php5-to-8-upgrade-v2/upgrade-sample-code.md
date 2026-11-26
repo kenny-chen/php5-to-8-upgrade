@@ -1,6 +1,6 @@
 # PHPStan identifiers → fixes (PHP 8.5)
 
-Self-contained catalog for [SKILL.mdc](SKILL.mdc). Every identifier below appears in a typical `_by_identifier.json` PHPStan export (49 types). **Error shape → minimal fix.**
+Self-contained catalog for [SKILL.mdc](SKILL.mdc). Every identifier below appears in a typical `_by_identifier.json` PHPStan export (50 types). **Error shape → minimal fix.**
 
 **Examples:** Code blocks use **neutral fictional** names only (`$itemList`, `$item`, `$_item`, `$payload`, `viewState`, etc.)—not production globals such as list/loop variables from the live app. Match **real** names, helpers, and paths in the target repo via [CODEGRAPH.md](CODEGRAPH.md); apply the same **line-level** patterns to PHPStan batch rows.
 
@@ -17,7 +17,7 @@ Self-contained catalog for [SKILL.mdc](SKILL.mdc). Every identifier below appear
 | **Must not** | Add per-iteration aliases (`$line`, `$head`, …) or invent `$_item` when the file never used that name. |
 | **Must not** | Split one loop fix into two lines with a new holder unless a `-` line in the same hunk already assigned that **same** `$name`. |
 
-**Validation:** [git-diff-validation.md](git-diff-validation.md) step **5** · Expanded examples: § `property.nonObject`, § `offsetAccess.nonOffsetAccessible`, § `foreach.nonIterable`.
+**Validation:** [git-diff-validation.md](git-diff-validation.md) step **5** · Expanded examples: § `property.nonObject`, § `property.notFound`, § `offsetAccess.nonOffsetAccessible`, § `offsetAccess.invalidOffset`, § `foreach.nonIterable`.
 
 **Tier:** **R** = fix for PHP 8 runtime/syntax · **S** = static/analysis; skip unless user requests cleanup (per SKILL).
 
@@ -25,6 +25,7 @@ Self-contained catalog for [SKILL.mdc](SKILL.mdc). Every identifier below appear
 |------------|:-:|
 | `binaryOp.invalid` | R |
 | `property.nonObject` | R |
+| `property.notFound` | R |
 | `offsetAccess.nonOffsetAccessible` | R |
 | `argument.type` | R |
 | `variable.undefined` | R |
@@ -86,7 +87,7 @@ When these exist in the project’s shared include (e.g. `common.inc`), use them
 | `asBool($value)` | `mixed` → bool (legacy truthy strings) |
 | `asString($value)` | `mixed` → string (`echo`/`print`, interp, `.`, `cast.string`) |
 | `asArray($value)` | `foreach` / array APIs on non-array `mixed` |
-| `asObject($value)` | `mixed` → object (`global $init` / `$query`, `property.nonObject` on globals) |
+| `asObject($value)` | `mixed` → object (`global $init` / `$query`, `property.nonObject`, `property.notFound` phpdoc) |
 | `firstRow($itemList)` | first element when code used `$itemList[0]` on `mixed` (confirm helper parameter name in target `common.inc` via [CODEGRAPH.md](CODEGRAPH.md)) |
 | `safeFopen($path, $mode = 'r')` | `fopen` when missing/unreadable path should stay `false` |
 | `getDBConnection($dbconfig)` | open mysqli, set `$init->{"dbh"}` (shared `database.inc`) |
@@ -114,6 +115,10 @@ function asString($value) {
 function asArray($value) {
     return is_array($value) ? $value : [];
 }
+/**
+ * @param mixed $value
+ * @return stdClass
+ */
 function asObject($value) {
     return is_object($value) ? $value : new stdClass();
 }
@@ -134,13 +139,12 @@ function safeFopen($path, $mode = 'r') {
 ```php
 function getDBConnection($dbconfig) {
     global $init;
-    $settings = $GLOBALS['appSettings'][$dbconfig];
     $con = mysqli_connect(
-        $settings['host'],
-        $settings['user'],
-        $settings['credential']
+        $GLOBALS['config'][$dbconfig]['host'],
+        $GLOBALS['config'][$dbconfig]['username'],
+        $GLOBALS['config'][$dbconfig]['password']
     );
-    mysqli_select_db($con, $settings['database']);
+    mysqli_select_db($con, $GLOBALS['config'][$dbconfig]['database']);
     if (!$con) {
         die('Could not connect (' . $dbconfig . '): ' . mysqli_connect_error());
     }
@@ -152,6 +156,7 @@ function executeQuery($query) {
     global $init;
     return mysqli_query($init->{"dbh"}, $query);
 }
+/** @return stdClass|null */
 function fetchrowHashRef($result) {
     return mysqli_fetch_object($result);
 }
@@ -179,8 +184,9 @@ function closeDBConnection($connection) {
 | `asBool($value)` | `argument.type` (bool params / legacy flags) |
 | `asString($value)` | `cast.string`, `echo.nonString`, `print.nonString`, `encapsedStringPart.nonString`, `binaryOp.invalid` (`.`), `argument.type` (string params) |
 | `asArray($value)` | `foreach.nonIterable`, `nullCoalesce.variable`, `isset.offset` |
-| `asObject($value)` | `property.nonObject` (when `global $init` / `$query` or other mixed must be an object) |
+| `asObject($value)` | `property.nonObject`, `property.notFound` (`@return stdClass` in shared `*.inc`) |
 | `firstRow($itemList)` | `offsetAccess.nonOffsetAccessible`, `offsetAccess.nonArray`, `property.nonObject` (when one element came from a mixed list) |
+| `fetchrowHashRef($result)` | `property.notFound` (`@return stdClass|null` in shared `database.inc`) |
 | `safeFopen($path, $mode)` | `function.notFound` only when the missing symbol is `fopen` and the call is unreadable-path sensitive (same pattern as mixed path guards) |
 | `executeQuery` / `getDataArray` / `fetchrowHashRef` / `getDBConnection` / `closeDBConnection` | `function.notFound` (`mysql_*`), mysql_* section |
 | *(no helper)* | `function.notFound` (`split`), PHPCompatibility `split` removed — **split() → explode() / preg_split()** section |
@@ -279,6 +285,98 @@ $score = abs(asFloat(asObject($itemList[$i])->{"score"}) / $scale);
 $v = $item->{'name'};
 $item->{'active'} = 1;
 $v = $item?->{'name'};
+```
+
+---
+
+## `property.notFound`
+
+**Message:** `Access to an undefined property object::$col.`
+
+**Style (v2, minimal diff):** Set **`@return stdClass`** on shared **`asObject`** and **`@return stdClass|null`** on **`fetchrowHashRef`** first ([CODEGRAPH.md](CODEGRAPH.md)); keep **`->{'prop'}`** on call sites (**Loop and list temps**, same as § `property.nonObject`). Array-shaped rows: **`asArray(…)['col']`** on the flagged line.
+
+**Runtime (PHP 8+):** `Warning: Undefined property: stdClass::$col`
+
+### Portable examples (copy to other projects)
+
+No app-specific helpers. Use neutral names only.
+
+```php
+// BAD — PHPStan + PHP 8 warn when property is not on the inferred type
+$record = json_decode($json);
+$title = $record->title;
+$row = mysqli_fetch_object($result);
+$code = $row->code;
+
+// BAD — phpdoc says generic object; PHPStan still flags ->col reads
+/**
+ * @return object
+ */
+function toRecord($value) {
+    return is_object($value) ? $value : new stdClass();
+}
+$record = toRecord($payload);
+$record->page = 1;
+
+// GOOD — fix the factory/phpdoc once so call sites stay stdClass-shaped
+/**
+ * @return stdClass
+ */
+function toRecord($value) {
+    return is_object($value) ? $value : new stdClass();
+}
+/** @return stdClass|null */
+function fetchRow($result) {
+    return mysqli_fetch_object($result);
+}
+$record = toRecord($payload);
+$record->page = 1;
+$code = fetchRow($result)->code ?? '';
+
+// GOOD — row is an array, not an object (same line)
+$code = (string)(is_array($row) ? ($row['code'] ?? '') : '');
+
+// GOOD — read with default (no new variables)
+$title = ($record instanceof stdClass ? ($record->title ?? '') : '');
+```
+
+### Project helpers (this repo)
+
+```php
+// BAD
+/**
+ * @return object
+ */
+function asObject($value) {
+    return is_object($value) ? $value : new stdClass();
+}
+$query = asObject($query);
+$query->{'page'} = 1;
+
+// BAD — new locals only for Stan (forbidden in v2 batches)
+$row = asObject(firstRow($itemList));
+$total = $row->{'total'};
+
+// GOOD (helper) — shared `*.inc` phpdoc once
+/**
+ * @return stdClass
+ */
+function asObject($value) {
+    return is_object($value) ? $value : new stdClass();
+}
+/** @return stdClass|null */
+function fetchrowHashRef($result) {
+    return mysqli_fetch_object($result);
+}
+
+// GOOD (helper) — call sites unchanged
+global $query;
+$query = asObject($query);
+$query->{'page'} = 1;
+$total = asObject(firstRow($itemList))->{'total'};
+
+// GOOD (helper) — array row on same line
+$code = asString(asArray(firstRow($itemList))['code'] ?? '');
 ```
 
 ---
@@ -396,6 +494,60 @@ needsBool(filter_var($flag, FILTER_VALIDATE_BOOLEAN));
 
 **Message:** `Undefined variable: $x` / `might not be defined`.
 
+**Runtime (PHP 8+):** `Warning: Undefined variable $x` · `Warning: Undefined global variable $appState`
+
+### Portable examples (copy to other projects)
+
+```php
+// BAD — used only on one branch
+function resolveMode($mode) {
+    if ($mode === 'full') {
+        $result = 'ok';
+    }
+    return $result;
+}
+
+// BAD — append before first assignment
+function appendBlock($html, $block) {
+    $html .= $block;
+    return $html;
+}
+
+// BAD — global without import/initial value in this scope
+function markLoaded() {
+    $appState->loaded = true;
+}
+
+// GOOD — initialize at the start of the scope you control (same variable names)
+function resolveMode($mode) {
+    $result = '';
+    if ($mode === 'full') {
+        $result = 'ok';
+    }
+    return $result;
+}
+
+function appendBlock($html, $block) {
+    $html = (string)$html;
+    $html .= $block;
+    return $html;
+}
+
+global $appState;
+$appState = ($appState ?? new stdClass());
+function markLoaded() {
+    global $appState;
+    $appState = ($appState ?? new stdClass());
+    $appState->loaded = true;
+}
+
+// GOOD — top of included file: bootstrap before use
+$layout = $layout ?? [];
+$appState = $appState ?? new stdClass();
+```
+
+### Project pattern (globals `$init` / `$query`)
+
 ```php
 // BAD
 function f($m) {
@@ -409,6 +561,11 @@ function f($m) {
     if ($m === 'a') { $r = 1; }
     return $r;
 }
+
+// GOOD — after `global` on touched lines (same names as the legacy file)
+global $init, $query;
+$init = $init ?? new stdClass();
+$query = $query ?? new stdClass();
 ```
 
 ---
@@ -455,15 +612,52 @@ $count = (int)$count + (int)$step;
 
 ## `offsetAccess.invalidOffset`
 
-**Message:** Invalid offset type / curly offset.
+**Messages:** `Invalid offset type` / curly `{$k}` · `Possibly invalid array key type mixed.` · `Possibly invalid array key type float|int.`
+
+PHPStan may file **mixed** / **float|int** key messages under this identifier (not only under `array.invalidKey`). Match by **message text**, not identifier alone.
+
+**Style (v2, minimal diff):** Cast or bracket-fix **on the same line** as `[...]` / `{...}`. Do **not** add key temps (`$safeKey`, `$idx`, …). Keep **existing** names (`$i`, `$key`, `$lookup`). See **Loop and list temps** in the header and [git-diff-validation.md](git-diff-validation.md) step **5**. Same **mixed** message under `array.invalidKey` → § `array.invalidKey` (same cast rule).
+
+**Decision (minimal):**
+
+1. **Curly offset** `$a{$k}` → `$a[$k]` (PHP 8 removed curly string/array offsets).
+2. **`mixed` key** (variable, property read, or function return) → **`(string)`** on the key **inside** brackets.
+3. **`float|int` key** (often `$i` after `for` math) → **`(int)`** on the key **inside** brackets.
+4. Change **only** the flagged access. No new variables, branches, or container coercion unless another identifier on that line needs it (§ `offsetAccess.nonOffsetAccessible`).
 
 ```php
-// BAD
-$a{$k} = 1;
+// BAD — curly offset (PHP 8)
+$cfg{$name} = 1;
+$v = $lookup{$code};
 
-// GOOD (syntax only) — bracket form only; no helper
-$a[$k] = 1;
+// GOOD (syntax only)
+$cfg[$name] = 1;
+$v = $lookup[$code];
+
+// BAD — mixed key
+$entry = $lookup[$dynamicKey];
+$label = $lookup[normalizeKey($record->{'id'})] ?? '';
+$lookup[$key] = $v;
+
+// BAD — new key temp only for Stan (forbidden in v2 batches)
+$safeKey = (string)$dynamicKey;
+$entry = $lookup[$safeKey];
+
+// GOOD (syntax only) — cast inside brackets; same names; no array-key helper
+$entry = $lookup[(string)$dynamicKey];
+$label = $lookup[(string)normalizeKey($record->{'id'})] ?? '';
+$lookup[(string)$key] = $v;
+
+// BAD — float|int key
+$row = asArray(asObject($payload)->{"mainData"})[$i];
+$lb = asObject(asArray(asObject($payload)->{"mainData"})[$i])->{"lb"};
+
+// GOOD (syntax only) — int cast on key inside brackets
+$row = asArray(asObject($payload)->{"mainData"})[(int)$i];
+$lb = asObject(asArray(asObject($payload)->{"mainData"})[(int)$i])->{"lb"};
 ```
+
+**Batch notes (v2):** Key-type-only rows → touch **only** the `[...]` (or `{...}` → `[...]`) on the reported line. Do not add `$safeList` / `$cachedList` or reassign the container unless the same hunk fixes `offsetAccess.nonOffsetAccessible` / `foreach.nonIterable`.
 
 ---
 
@@ -676,7 +870,7 @@ With **`$init->{"dbh"}`**, the flipped form is e.g. `mysqli_query($init->{"dbh"}
 
 **Do not port:** `mysql_escape_string($s)` → use `mysqli_real_escape_string($init->{"dbh"}, $s)`.
 
-**Persistent connect:** `mysql_pconnect(...)` → `mysqli_connect('p:' . $host, $user, $credential, ...)`.
+**Persistent connect:** `mysql_pconnect(...)` → `mysqli_connect('p:' . $host, $user, $pass, ...)`.
 
 ```php
 // BAD (PHP 8) — legacy mysql ext
@@ -833,7 +1027,42 @@ $b = $parts[1] ?? '';
 
 ## `offsetAccess.notFound`
 
-**Message:** `Offset 'name' might not exist on array{...}.`
+**Message:** `Offset 'name' might not exist on array{...}.` · `Offset 1 might not exist on array{...}.`
+
+**Runtime (PHP 8+):** `Warning: Undefined array key "name"` · `Warning: Undefined array key 1`
+
+### Portable examples (copy to other projects)
+
+Use a default that matches legacy behavior (often `''`, `0`, or `[]`). Do not invent new product rules.
+
+```php
+// BAD — string key may be missing
+$label = $options['theme'];
+$footer = $layout['footerScript'];
+
+// BAD — numeric index on a short or sparse list
+$cell = $matrix[$row][$col];
+$name = $items[$i];
+
+// BAD — read-then-append on a key that was never set
+$layout['footerScript'] = $layout['footerScript'] . $snippet;
+
+// GOOD — null coalesce on the same line
+$label = $options['theme'] ?? 'default';
+$footer = $layout['footerScript'] ?? '';
+$cell = ($matrix[$row] ?? [])[$col] ?? null;
+$name = $items[$i] ?? '';
+
+// GOOD — append: coalesce the existing slot first (same line)
+$layout['footerScript'] = ($layout['footerScript'] ?? '') . $snippet;
+
+// GOOD — loop bound when list length is unknown (keep index variable $i)
+for ($i = 0, $n = count($items); $i < $n; $i++) {
+    $name = $items[$i] ?? '';
+}
+```
+
+### Minimal pattern (single key)
 
 ```php
 // BAD
@@ -918,6 +1147,8 @@ Non-scalars default: `asInt` / `asFloat` → `0`; `asString` → `''`.
 ## `array.invalidKey`
 
 **Message:** `Possibly invalid array key type mixed.`
+
+Same fix as § `offsetAccess.invalidOffset` (**mixed** key branch) when Stan uses either identifier.
 
 ```php
 // BAD

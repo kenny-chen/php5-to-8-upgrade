@@ -19,7 +19,7 @@ Copy one row per step. Do not claim **pass** until you ran the command and recor
 | 0 | — | [Inventory](#step-0--inventory) | |
 | 1 | No new functions | [New `function` / `fn`](#step-1--no-new-functions) | |
 | 2 | No new parameters | [Signature pairs](#step-2--no-new-parameters) | |
-| 3 | No new logic | [New control flow](#step-3--no-new-logic) | |
+| 3 | No new logic | [3a control flow](#3a--control-flow-on-added-lines) · [3b display](#3b--sql-and-display-manual) · [3c SQL triage](#3c--sql-shape-on-added-lines) | |
 | 4 | No renames | [Variable renames](#step-4--no-renames) | |
 | 5 | No new variables | [New assignments](#step-5--no-new-variables) | |
 | 6 | No dead-code removal | [Syntax-only deletes](#step-6--no-dead-code-removal) | |
@@ -105,7 +105,45 @@ grep -En '^\+[^+].*\b(if|elseif|else|for|foreach|while|do|switch|match|try|catch
 
 ### 3b — SQL and display (manual)
 
-Review `+` lines that change string literals inside `mysql_*` / PDO / query helpers, or HTML/JSON output text. **Fail** if copy, labels, or query text changes beyond what PHP 8 syntax requires.
+After [3c](#3c--sql-shape-on-added-lines), review any remaining `+` lines that change string literals inside `mysql_*` / PDO / query helpers, or HTML/JSON output text. **Fail** if copy, labels, or query text changes beyond what PHP 8 syntax requires.
+
+### 3c — SQL shape on added lines
+
+**Triage list** — every hit must be checked in the hunk (`git diff -U1 HEAD -- <file>`). Grep alone is not enough.
+
+```bash
+git diff --unified=0 HEAD -- '*.php' '*.inc' |
+grep -En '^\+[^+].*(SELECT|INSERT|UPDATE|DELETE|FROM hkdata)' || true
+```
+
+**Pass when:** No output, **or** every hit is explained below.
+
+| Hit | Verdict |
+|-----|---------|
+| `+SELECT …` / `+FROM hkdata` in a hunk with **no** matching `-` SQL line (same query block) | **Fail** — new SQL block |
+| `+SELECT` with a `-SELECT` twin in the same hunk (casts, `asString`, spacing only) | **Pass** — syntax-only |
+| `+` line only changes `$statement .=` on an existing query (matched `-` continuation) | **Pass** — same query |
+| `+UPDATE` in UI copy (e.g. "Last Update") | **Review** — false positive; not SQL |
+| `+//` or `+/*` comment containing SQL verbs | **Review** — not executed SQL |
+
+**Fail:** Net-new second query in `getDataHash()`-style hunks: new `if` plus `+$statement =` / `+SELECT …` with no `-` counterpart (e.g. `hk/cbbc/calculator.php` underlying-quote `SELECT` copied from warrant calculator).
+
+**Avoid**
+
+```diff
++		$statement = "
++		SELECT ubid, uask, uhigh, ulow, ulast, uchng, upchng
++		FROM hkdata.rtrec_delay
+```
+
+when the hunk has **no** `-SELECT` / `-FROM hkdata` lines for that block.
+
+**Good**
+
+```diff
+-	$statement = "select * from ".$rtrec." where code = '".$code."'";
++	$statement = "select * from ".$rtrec." where code = '".asString($code)."'";
+```
 
 ---
 
@@ -219,7 +257,7 @@ done
 git diff --function-context HEAD -- '*.php' '*.inc'
 ```
 
-Use before signing off when step 1, 2, or 5 has **Review** / unexplained grep hits.
+Use before signing off when step 1, 2, 3c, or 5 has **Review** / unexplained grep hits.
 
 ---
 
@@ -235,7 +273,17 @@ git diff --unified=0 HEAD -- '*.php' '*.inc' |
   Where-Object { $_.Line -notmatch '^\+\+\+' }
 ```
 
-Re-run steps 2–5 in Git Bash when possible; paired `+`/`-` signature and new-variable review is simpler there.
+### Step 3c — SQL shape on added lines
+
+```powershell
+git diff --unified=0 HEAD -- '*.php' '*.inc' |
+  Select-String -Pattern '^\+\+\+|^\+[^+].*(SELECT|INSERT|UPDATE|DELETE|FROM hkdata)' |
+  Where-Object { $_.Line -notmatch '^\+\+\+' }
+```
+
+Review each match in `git diff -U1` per [3c](#3c--sql-shape-on-added-lines).
+
+Re-run steps 2–5 in Git Bash when possible; paired `+`/`-` signature, SQL, and new-variable review is simpler there.
 
 ### Step 5 — No new variables (example)
 
@@ -277,6 +325,7 @@ if (-not $files) {
 
 1. Used `git diff … HEAD` for all steps?
 2. Untracked PHP list empty (or user-approved)?
-3. Each Forbidden row in the session table is **pass** or explained **fail**?
-4. `php -l` run on every changed file?
-5. Do not merge or claim batch complete while any Forbidden step fails.
+3. Step **3** includes **3a**, **3b**, and **3c** (ran 3c grep and hunk review for every hit)?
+4. Each Forbidden row in the session table is **pass** or explained **fail**?
+5. `php -l` run on every changed file?
+6. Do not merge or claim batch complete while any Forbidden step fails.
