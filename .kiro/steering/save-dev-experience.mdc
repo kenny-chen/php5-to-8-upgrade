@@ -1,0 +1,107 @@
+---
+description: Save useful development experience in one project memory file
+alwaysApply: true
+---
+
+# Save Development Experience
+
+Use `docs/DEV_MEMORY.md` as the project's development memory.
+
+## When to update it
+
+Update the file after you:
+
+- fix a bug
+- add a feature
+- refactor important code
+- make an architecture decision
+- discover a business rule
+- solve a difficult setup or deployment issue
+- find a security issue
+- finish a development session
+
+Do not record small edits, repeated commands, or failed searches with no useful result.
+
+## Before writing
+
+1. Read `docs/DEV_MEMORY.md`.
+2. Check for an existing related entry.
+3. Update that entry when the new work continues the same task.
+4. Create a new entry only when the work covers a new task.
+5. Use facts from code, tests, logs, commands, and user decisions.
+6. Do not guess or claim that a test passed unless you ran it.
+
+## Required template
+
+Append the newest entry at the top of the file.
+
+Use this exact structure:
+
+# Development Memory
+
+## YYYY-MM-DD — Short task title
+
+### Request
+
+State what the user wanted to complete.
+
+### Investigated
+
+List the files, modules, errors, logs, or systems checked.
+
+### Learned
+
+Record useful technical facts, business rules, dependencies, and limits.
+
+### Completed
+
+Record what changed.
+
+Include:
+
+- files changed
+- key implementation details
+- commands run
+- tests or checks passed
+- tests or checks that failed
+
+### Next Steps
+
+List clear unfinished actions.
+
+Write `None` if the task is complete.
+
+### Notes
+
+Record risks, assumptions, security concerns, and decisions.
+
+Write `None` if there are no extra notes.
+
+---
+
+## Writing rules
+
+- Use Grade 8 English.
+- Use short and direct sentences.
+- Use active voice.
+- Use plain words.
+- Keep each entry under 300 words.
+- Use bullet points where possible.
+- Keep file paths, commands, class names, and error messages exact.
+- Do not copy full logs or long command output.
+- Never store passwords, API keys, tokens, private keys, or customer data.
+- Mark uncertain facts as `Not confirmed`.
+- Mark estimates as `Estimate`.
+- Do not delete useful older entries.
+- Do not rewrite unrelated history.
+
+## Quality check
+
+Before saving, confirm:
+
+- The request is clear.
+- The entry records durable knowledge.
+- The completed work matches the actual changes.
+- Test claims include the real command or check.
+- Unfinished work appears under `Next Steps`.
+- The entry contains no secrets.
