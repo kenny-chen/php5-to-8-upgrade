@@ -38,7 +38,21 @@ Third, build the AI tool library in `.script/tool.py`. The AI must use this libr
 
 ### ④ Domain documents connect business workflows
 
+![Step 4: Domain documents connect business workflows](assets/kiro-04-domain-docs-ddd-mcp-20261126a.jpg)
+
 Fourth, write business domain-driven `.md` documents in `.docs/`. Use `MCP` to select database tables and map them to business constants and workflows. The goal is to capture domain knowledge during development by using Domain-Driven Design (`DDD`) templates.
+
+1. Request: Say what you needed to finish.
+
+2. Investigated: List what you opened, ran, or read to find the cause.
+
+3. Learned: Write the facts, rules, and limits you now know.
+
+4. Completed: Say what you changed, ran, and what passed or failed.
+
+5. Next Steps: List what is still open, or write None.
+
+6. Notes: Add risks, guesses, security items, or write None.
 
 ### ⑤ Prompt standards align different models
 
